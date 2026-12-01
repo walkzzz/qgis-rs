@@ -1,0 +1,60 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "QGIS-release-3_44 (tag final-3_44_0, https://github.com/qgis/QGIS)",
+  "unit": "src/core/qgspointxy.h + src/core/qgspointxy.cpp, src/core/qgsvector.h, src/core/geometry/qgsrectangle.h + src/core/geometry/qgsrectangle.cpp, src/core/qgis.h (qgsNumberNear/qgsDoubleNear/qgsDoubleToString), src/core/geometry/qgsgeometryutils_base.h (fuzzyEqual/sqrDistance2D/distance2D)",
+  "language": "c++",
+  "kind": "native-rust",
+  "crate_name": "qgis-geometry-rs",
+  "kind_note": "QGIS is C++, and rust-anything has no C++ language plugin yet. This unit is pure IEEE-754 double math with no C++ runtime state, so it was ported directly as native Rust rather than behind an FFI bridge. The recorded behavior comes from QGIS's own test suite (tests/src/core/geometry/testqgsrectangle.cpp), ported 1:1, plus the corpus below.",
+  "exports": {
+    "qgis-geometry-rs::num": [
+      "qgs_number_near(a, b, epsilon)",
+      "qgs_double_near(a, b)",
+      "qgs_double_near_tol(a, b, tolerance)",
+      "fuzzy_equal(epsilon, x1, y1, x2, y2)",
+      "sqr_distance_2d(x1, y1, x2, y2)",
+      "distance_2d(x1, y1, x2, y2)",
+      "qgs_double_to_string(a, precision)"
+    ],
+    "QgsPointXY": [
+      "new(x, y)", "set(x, y)", "setX(x)", "setY(y)", "x()", "y()", "isEmpty()",
+      "sqrDist(x, y)", "sqrDistTo(p)", "distance(x, y)", "distanceTo(p)",
+      "compare(p, epsilon)", "azimuth(p)", "multiply(scalar)",
+      "point_diff(p) -> QgsVector", "add_vector(v)", "sub_vector(v)",
+      "add_assign_vector(v)", "sub_assign_vector(v)",
+      "mul_scalar(s)", "div_scalar(s)", "mul_assign_scalar(s)", "div_assign_scalar(s)",
+      "toString(precision)", "asWkt()", "PartialEq::eq"
+    ],
+    "QgsVector": [
+      "new(x, y)", "x()", "y()", "mul_scalar(s)", "div_scalar(s)", "dot(v)",
+      "Add/AddAssign/Sub/SubAssign/Neg (std::ops, mapping the C++ operators)",
+      "add_assign(v)", "sub_assign(v)", "perpVector()", "angle()", "angle_to(v)",
+      "crossProduct(v)", "toString(precision)", "PartialEq::eq"
+    ],
+    "QgsRectangle": [
+      "new(xmin, ymin, xmax, ymax)", "new_unchecked(...)",
+      "from_points(p1, p2)", "from_points_unchecked(p1, p2)",
+      "set(p1, p2, normalize)", "set_xy(xmin, ymin, xmax, ymax, normalize)",
+      "setXMinimum(x)", "setXMaximum(x)", "setYMinimum(y)", "setYMaximum(y)", "setNull()",
+      "xMaximum()", "xMinimum()", "yMaximum()", "yMinimum()", "normalize()",
+      "width()", "height()", "area()", "perimeter()", "center()",
+      "scale(f, center?)", "scale_xy(f, cx, cy)", "scaled(f, center?)",
+      "grow(delta)", "include(p)", "buffered(w)",
+      "intersect(r)", "intersects(r)", "contains(r)", "contains_point(p)", "contains_xy(x, y)",
+      "combineExtentWith(r)", "combineExtentWith_xy(x, y)", "combineExtentWith_point(p)",
+      "distance(p)", "add_vector(v)", "sub_vector(v)", "add_assign_vector(v)", "sub_assign_vector(v)",
+      "isEmpty()", "isNull()", "isMaximal()", "isFinite()", "invert()",
+      "snappedToGrid(spacing)", "fromCenterAndSize(c, w, h)", "fromWkt(wkt)",
+      "asWktCoordinates()", "asWktPolygon()", "toString(precision)", "asPolygon()",
+      "PartialEq::eq"
+    ]
+  },
+  "cases": "cases.jsonl — 61 recorded cases, all replayed green by tests/cases_replay.rs",
+  "gate": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && replay(cases.jsonl) all matching",
+  "out_of_scope": [
+    "QgsRectangle::toRectF / asVariant / referenced / dataStream — Qt/QVariant/QDataStream surface",
+    "QgsReferencedRectangle — CRS-dependent",
+    "QgsRectangle::fromWkt beyond the axis-aligned rectangle subset — the C++ original delegates parsing+validity to GEOS",
+    "QgsGeometry / QgsAbstractGeometry — GEOS-backed, a different unit"
+  ]
+}

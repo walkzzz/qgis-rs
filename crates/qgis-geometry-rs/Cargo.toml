@@ -1,0 +1,10 @@
+[package]
+name = "qgis-geometry-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Rust port of the pure-math geometry kernel of QGIS 3.44 (QgsPointXY, QgsVector, QgsRectangle)"
+license = "GPL-2.0-or-later"
+repository = "https://github.com/qgis/QGIS"
+
+# std only: the ported unit is pure double math with no external dependencies.
+[dependencies]
