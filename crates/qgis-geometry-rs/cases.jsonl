@@ -49,13 +49,111 @@
 {"op":"is_finite","args":[[1,2,"inf",4]],"expected":false}
 {"op":"is_finite","args":[[1,2,3,"nan"]],"expected":false}
 {"op":"invert","args":[[1,2,3,4]],"expected":[2,1,4,3]}
-{"op":"point_distance","args":[[1,2],[4,6]],"expected":5}
-{"op":"point_azimuth","args":[[0,0],[1,0]],"expected":90}
-{"op":"point_azimuth","args":[[0,0],[0,1]],"expected":0}
-{"op":"point_as_wkt","args":[[1.5,-2]],"expected":"POINT(1.5 -2)"}
-{"op":"point_as_wkt","args":[null],"expected":"POINT EMPTY"}
+{"op":"pointxy_distance","args":[[1,2],[4,6]],"expected":5}
+{"op":"pointxy_azimuth","args":[[0,0],[1,0]],"expected":90}
+{"op":"pointxy_azimuth","args":[[0,0],[0,1]],"expected":0}
+{"op":"pointxy_as_wkt","args":[[1.5,-2]],"expected":"POINT(1.5 -2)"}
+{"op":"pointxy_as_wkt","args":[null],"expected":"POINT EMPTY"}
 {"op":"vector_dot","args":[[3,4],[1,2]],"expected":11}
 {"op":"vector_perp","args":[[3,4]],"expected":[-4,3]}
 {"op":"vector_cross","args":[[3,4],[1,2]],"expected":2}
 {"op":"add_vector","args":[[10,20,110,220],[1,2]],"expected":[11,22,111,222]}
 {"op":"sub_vector","args":[[10,20,110,220],[1,2]],"expected":[9,18,109,218]}
+{"op":"point_new","args":["nan","nan","nan","nan",null],"expected":["nan","nan","nan","nan","Point"]}
+{"op":"point_new","args":[5,6,"nan","nan","Point"],"expected":[5,6,"nan","nan","Point"]}
+{"op":"point_new","args":[11,13,15,"nan","PointZ"],"expected":[11,13,15,"nan","PointZ"]}
+{"op":"point_new","args":[11,13,"nan",17,"PointM"],"expected":[11,13,"nan",17,"PointM"]}
+{"op":"point_new","args":[11,13,15,17,"PointZM"],"expected":[11,13,15,17,"PointZM"]}
+{"op":"point_new","args":[21,23,25,"nan","Point25D"],"expected":[21,23,25,"nan","Point25D"]}
+{"op":"point_new","args":[1,2,3,"nan",null],"expected":[1,2,3,"nan","PointZ"]}
+{"op":"point_new","args":[1,2,"nan",4,null],"expected":[1,2,"nan",4,"PointM"]}
+{"op":"point_new","args":[1,2,3,4,null],"expected":[1,2,3,4,"PointZM"]}
+{"op":"point_wkt_type","args":[[1,2,"nan","nan","Point"]],"expected":"Point"}
+{"op":"point_wkt_type","args":[[1,2,3,"nan","PointZ"]],"expected":"Point Z"}
+{"op":"point_wkt_type","args":[[1,2,"nan",4,"PointM"]],"expected":"Point M"}
+{"op":"point_wkt_type","args":[[1,2,3,4,"PointZM"]],"expected":"Point ZM"}
+{"op":"point_as_wkt","args":[null],"expected":"Point EMPTY"}
+{"op":"point_as_wkt","args":[[1,2,"nan","nan","Point"]],"expected":"Point (1 2)"}
+{"op":"point_as_wkt","args":[[1,2,3,"nan","PointZ"]],"expected":"Point Z (1 2 3)"}
+{"op":"point_as_wkt","args":[[1,2,"nan",5,"PointM"]],"expected":"Point M (1 2 5)"}
+{"op":"point_as_wkt","args":[[1,2,3,-4,"PointZM"]],"expected":"Point ZM (1 2 3 -4)"}
+{"op":"point_as_wkt_prec","args":[[12345.678,12345.678,"nan","nan","Point"],1],"expected":"Point (12345.7 12345.7)"}
+{"op":"point_as_wkt_prec","args":[[12345.678,12345.678,"nan","nan","Point"],2],"expected":"Point (12345.68 12345.68)"}
+{"op":"point_as_wkt_prec","args":[[12345.678,12345.678,"nan","nan","Point"],0],"expected":"Point (12346 12346)"}
+{"op":"point_as_wkt_prec","args":[[12345.678,12345.678,"nan","nan","Point"],-1],"expected":"Point (12350 12350)"}
+{"op":"point_as_wkt_prec","args":[[12345.678,12345.678,"nan","nan","Point"],-3],"expected":"Point (12000 12000)"}
+{"op":"point_from_wkt","args":["Point(1 2 3)"],"expected":[1,2,3,"nan","PointZ"]}
+{"op":"point_from_wkt","args":["Point(1 2 3 4)"],"expected":[1,2,3,4,"PointZM"]}
+{"op":"point_from_wkt","args":["Point ZM (1 2 3 -4)"],"expected":[1,2,3,-4,"PointZM"]}
+{"op":"point_from_wkt","args":["Point EMPTY"],"expected":["nan","nan","nan","nan","Point"]}
+{"op":"point_from_wkt","args":["Polygon()"],"expected":false}
+{"op":"point_from_wkt","args":["Point(1 )"],"expected":false}
+{"op":"point_from_wkt","args":["Point( 1 2 )"],"expected":[1,2,"nan","nan","Point"]}
+{"op":"point_project","args":[[1,2,"nan","nan","Point"],1,0,90],"expected":[1,3,"nan","nan","Point"]}
+{"op":"point_project","args":[[1,2,"nan","nan","Point"],1,0,0],"expected":[1,2,"nan","nan","PointZ"]}
+{"op":"point_project","args":[[1,2,0,"nan","PointZ"],2,180,180],"expected":[1,2,-2,"nan","PointZ"]}
+{"op":"point_project","args":[[1,2,2,"nan","PointZ"],6,360,360],"expected":[1,2,8,"nan","PointZ"]}
+{"op":"point_project","args":[[1,2,2,5,"PointZM"],5,450,450],"expected":[6,2,2,5,"PointZM"]}
+{"op":"point_project","args":[[1,2,2,"nan","PointZ"],5,90,45],"expected":[4.535533905932738,2,5.535533905932738,"nan","PointZ"],"tolerance":1e-12}
+{"op":"point_project","args":[[1,2,2,"nan","PointZ"],5,90,720],"expected":[1,2,7,"nan","PointZ"]}
+{"op":"point_distance3d_squared","args":[[0,0,"nan","nan","Point"],1,1,1],"expected":"nan"}
+{"op":"point_distance3d_squared","args":[[2,2,2,"nan","PointZ"],1,1,0],"expected":6}
+{"op":"point_distance3d_squared","args":[[-2,-2,-2,"nan","PointZ"],0,0,0],"expected":12}
+{"op":"point_distance3d_squared","args":[[-2,-2,-2,"nan","PointZ"],2,2,2],"expected":48}
+{"op":"point_distance3d_squared","args":[[0,0,"nan","nan","Point"],2,2,"nan"],"expected":8}
+{"op":"point_distance3d","args":[[1,1,2,"nan","PointZ"],1,3,2],"expected":2}
+{"op":"point_distance3d","args":[[1,1,2,"nan","PointZ"],1,1,4],"expected":2}
+{"op":"point_distance3d","args":[[1,1,-2,"nan","PointZ"],1,1,-4],"expected":2}
+{"op":"point_distance3d","args":[[0,0,"nan","nan","Point"],1,1,0],"expected":"nan"}
+{"op":"point_azimuth","args":[[1,2,"nan","nan","Point"],[1,3,"nan","nan","Point"]],"expected":0}
+{"op":"point_azimuth","args":[[1,2,"nan","nan","Point"],[2,2,"nan","nan","Point"]],"expected":90}
+{"op":"point_azimuth","args":[[1,2,"nan","nan","Point"],[1,0,"nan","nan","Point"]],"expected":180}
+{"op":"point_azimuth","args":[[1,2,"nan","nan","Point"],[0,2,"nan","nan","Point"]],"expected":-90}
+{"op":"point_inclination","args":[[1,2,"nan","nan","Point"],[1,2,"nan","nan","Point"]],"expected":90}
+{"op":"point_inclination","args":[[1,2,2,"nan","PointZ"],[1,2,7,"nan","PointZ"]],"expected":0}
+{"op":"point_inclination","args":[[1,2,2,"nan","PointZ"],[4.535533905932738,2,5.535533905932738,"nan","PointZ"]],"expected":45,"tolerance":1e-9}
+{"op":"point_inclination","args":[[1,2,2,"nan","PointZ"],[4.535533905932738,2,-1.535533905932737,"nan","PointZ"]],"expected":135,"tolerance":1e-9}
+{"op":"point_add_z","args":[[1,2,"nan","nan","Point"],5],"expected":[true,1,2,5,"nan","PointZ"]}
+{"op":"point_add_z","args":[[1,2,5,"nan","PointZ"],6],"expected":[false,1,2,5,"nan","PointZ"]}
+{"op":"point_add_m","args":[[1,2,"nan","nan","Point"],5],"expected":[true,1,2,"nan",5,"PointM"]}
+{"op":"point_add_m","args":[[1,2,3,"nan","PointZ"],5],"expected":[true,1,2,3,5,"PointZM"]}
+{"op":"point_drop_z","args":[[1,2,3,"nan","PointZ"]],"expected":[true,1,2,"nan","nan","Point"]}
+{"op":"point_drop_z","args":[[1,2,3,4,"PointZM"]],"expected":[true,1,2,"nan",4,"PointM"]}
+{"op":"point_drop_z","args":[[1,2,"nan","nan","Point"]],"expected":[false,1,2,"nan","nan","Point"]}
+{"op":"point_drop_m","args":[[1,2,"nan",3,"PointM"]],"expected":[true,1,2,"nan","nan","Point"]}
+{"op":"point_drop_m","args":[[1,2,3,4,"PointZM"]],"expected":[true,1,2,3,"nan","PointZ"]}
+{"op":"point_convert_to","args":[[1,2,"nan","nan","Point"],"PointZ"],"expected":[true,1,2,"nan","nan","PointZ"]}
+{"op":"point_convert_to","args":[[1,2,5,"nan","PointZ"],"Point25D"],"expected":[true,1,2,5,"nan","Point25D"]}
+{"op":"point_convert_to","args":[[1,2,5,"nan","PointZ"],"PointZM"],"expected":[true,1,2,5,"nan","PointZM"]}
+{"op":"point_convert_to","args":[[1,2,5,9,"PointZM"],"PointM"],"expected":[true,1,2,"nan",9,"PointM"]}
+{"op":"point_convert_to","args":[[1,2,5,9,"PointZM"],"Point"],"expected":[true,1,2,"nan","nan","Point"]}
+{"op":"point_convert_to","args":[[1,2,"nan","nan","Point"],"Polygon"],"expected":[false,1,2,"nan","nan","Point"]}
+{"op":"point_convert_to","args":[[1,2,"nan","nan","Point"],"Point"],"expected":[true,1,2,"nan","nan","Point"]}
+{"op":"point_clear","args":[[1,2,"nan","nan","Point"]],"expected":["nan","nan","nan","nan","Point"]}
+{"op":"point_clear","args":[[1,2,3,"nan","PointZ"]],"expected":["nan","nan",0,"nan","PointZ"]}
+{"op":"point_clear","args":[[1,2,3,4,"PointZM"]],"expected":["nan","nan",0,0,"PointZM"]}
+{"op":"point_swap_xy","args":[[1.1,2.2,3.3,4.4,"PointZM"]],"expected":[2.2,1.1,3.3,4.4,"PointZM"]}
+{"op":"point_is_empty","args":[["nan","nan","nan","nan","Point"]],"expected":true}
+{"op":"point_is_empty","args":[[1,2,"nan","nan","Point"]],"expected":false}
+{"op":"point_bounding_box","args":[[1,2,"nan","nan","Point"]],"expected":[1,2,1,2]}
+{"op":"point_bounding_box","args":[[1,2,3,"nan","PointZ"]],"expected":[1,2,1,2]}
+{"op":"point_bounding_box_3d","args":[[1,2,3,"nan","PointZ"]],"expected":[1,2,3,1,2,3]}
+{"op":"point_bounding_box_3d","args":[[1,2,"nan","nan","Point"]],"expected":[1,2,"nan",1,2,"nan"]}
+{"op":"point_as_wkb","args":[[1,2,"nan","nan","Point"]],"expected":"4c01000000000000000000f03f0000000000000040"}
+{"op":"point_as_wkb","args":[[1,2,3,-4,"PointZM"]],"expected":"4cb90b0000000000000000f03f0000000000000040000000000000084000000000000010c0"}
+{"op":"point_from_wkb","args":["4cb90b0000000000000000f03f0000000000000040000000000000084000000000000010c0"],"expected":[1,2,3,-4,"PointZM"]}
+{"op":"point_from_wkb","args":[],"expected":false}
+{"op":"point_from_wkb","args":["4c0200000000"],"expected":false}
+{"op":"point_from_wkb","args":["4e000000013ff00000000000004000000000000000"],"expected":[1,2,"nan","nan","Point"]}
+{"op":"point_compare","args":[[1,2,"nan","nan","Point"],[1,2,"nan","nan","Point"],1e-8],"expected":true}
+{"op":"point_compare","args":[[1,2,"nan","nan","Point"],[1,2.0000001,"nan","nan","Point"],1e-8],"expected":false}
+{"op":"point_compare","args":[[1,2,3,"nan","PointZ"],[1,2,3,"nan","PointZ"],1e-8],"expected":true}
+{"op":"point_compare","args":[[1,2,3,"nan","PointZ"],[1,2,3,"nan","Point"],1e-8],"expected":false}
+{"op":"pointxy_project","args":[[1,2],1,0],"expected":[1,3],"tolerance":1e-10}
+{"op":"pointxy_project","args":[[1,2],1.5,90],"expected":[2.5,2],"tolerance":1e-10}
+{"op":"pointxy_project","args":[[1,2],-1,0],"expected":[1,1],"tolerance":1e-10}
+{"op":"pointxy_compare","args":[[5.000000000001,9],[5,8.999999999999999],1e-8],"expected":true}
+{"op":"pointxy_string","args":[[20,-20],2],"expected":"20.00,-20.00"}
+{"op":"pointxy_string","args":[[0,0],2],"expected":"0.00,0.00"}
+{"op":"pointxy_is_empty","args":[null],"expected":true}
+{"op":"pointxy_is_empty","args":[[0,0]],"expected":false}

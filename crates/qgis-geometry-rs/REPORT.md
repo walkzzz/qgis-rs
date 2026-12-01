@@ -6,8 +6,8 @@
 | --- | --- |
 | `cargo fmt --check` | ✅ 通过 |
 | `cargo clippy --all-targets -- -D warnings` | ✅ 通过(0 警告) |
-| `cargo test` | ✅ 33/33 通过(9 单元 + 1 语料回放 + 23 QGIS 套件移植) |
-| `cases.jsonl` 回放 | ✅ 61/61 用例匹配 |
+| `cargo test` | ✅ 97/97 通过(17 单元 + 1 语料回放 + 23 矩形套件 + 56 点套件移植) |
+| `cases.jsonl` 回放 | ✅ 159/159 用例匹配(61 S0 + 98 S1) |
 | `unsafe` | ✅ 无(`#![forbid(unsafe_code)]` 在 crate 根强制) |
 | 外部依赖 | ✅ 零(仅 std) |
 
@@ -29,6 +29,26 @@
 - `QgsVector`:全内联运算符(C++ `operator+/-/*/=/==` 等;`+ - -` 映射为
   `std::ops::{Add,Sub,Neg}`,`AddAssign/SubAssign` 保留 C++ 命名)、dot、
   perpVector、angle/angle_to(弧度 [0,2π))、crossProduct、toString。
+- `QgsPoint`(QGIS 的 3D/4D 点;独立 struct,不建 QgsAbstractGeometry 层次):
+  构造(new/xy/xyz/coords/with_type;默认全 NaN → Point 空态)、维度读写
+  (x/y/z/m 与 setX/setY/setZ/setM)、is3D/isMeasure/isEmpty/wkbType
+  (按 z/m 是否 NaN 推断 Point/PointZ/PointM/PointZM/Point25D)、wktTypeStr、
+  clear(维度存在则 z/m 归 0 否则 NaN,类型保留)、distance/distanceTo/
+  distanceSquared(2D 笛卡尔)、distance3D/distance3DSquared(2D 点 z 按 NaN 语义)、
+  azimuth/inclination、project(极坐标投影,含 2D→3D 提升与方位/倾角变体)、
+  addZValue/addMValue/dropZValue/dropMeasureValue(维度增减,失败不改变返回)、
+  convertTo(目标维度转换,非法目标返回 false)、swapXY、boundingBox(2D)/
+  boundingBox3D、transform(仿射 `transform_scale`,z/m 按维度)、
+  asWkt/asWkt(precision)/fromWkt(数字正则校验 + EMPTY + 非点返回 false)、
+  asWkb/fromWkb(QGIS 'L'/'N' 端字节约定 + 大小端交换 + 截断/非点返回 false)、
+  wkbSize、compare(fuzzyEqual 且 wkbType 必须相同)、
+  `operator+/-`(QgsPoint−QgsPoint→QgsVector、±QgsVector)、PartialEq、Default。
+- `WkbType`(u32 包装):Point 家族常量(含 Point25D=0x80000001)、raw/flatType、
+  hasZ/hasM/addZ/addM/dropZ/dropM。
+- `QgsVertexId`:vertex/ring/feature/part 读写(点恒为单顶点)。
+- `QgsBox3D`:new(自动归一化)/with_normalize、六边界读写、is2d、contains、
+  isNull、toRectangle。
+- `QgsPointXY` 扩展:`project`(极坐标投影)、`from_qgs_point`(empty→(0,0)+empty)。
 - 数值助手:`qgsNumberNear`(NaN 双方为 NaN 即相等)、`qgsDoubleNear`
   (默认 ε=4·DBL_EPSILON)、显式容差重载、`fuzzyEqual`、`sqrDistance2D`、
   `distance2D`、`qgsDoubleToString`(含负精度分支与 QTBUG-71439 的
@@ -42,6 +62,10 @@
 | `QgsReferencedRectangle`(测试 `referenced()`) | 依赖 CRS/PROJ,属另一个单元 |
 | `fromWkt` 的完整几何路径 | C++ 原文把解析+有效性委托给 GEOS;本单元以内置迷你 WKT 解析器复现 QGIS 测试验收的子集(轴对齐 5 点闭合矩形,含 POLYGONZ / 单面 MULTIPOLYGON / GEOMETRYCOLLECTION),子集外输入一律返回 null 矩形,与 C++ 对非矩形/无效输入的行为一致 |
 | `QgsGeometry` / `QgsAbstractGeometry` 系列 | GEOS 支撑的几何体,独立单元 |
+| `QgsPoint::vertexIterator / coordinateSequence` | 顶点迭代器接口;点恒为单顶点,无行为价值 |
+| `QgsPoint::transformWithClass / crsTransform` | 依赖 QgsCoordinateTransform/PROJ,属 CRS 单元 |
+| `QgsPoint::toQPointF / exportGeometry / asVariant` | Qt/QVariant 壳,非数学行为 |
+| `QgsPointXY::toQPointF / exportImport` | Qt 壳(exportImport 属 QgsReferencedPointXY,CRS 单元) |
 
 **已知近似(1 处,已声明)**
 
@@ -67,16 +91,30 @@
   4 点多边形因点数不足而 null)。
 - `distance(point)` 的 `max(max(xmin−px,0), px−xmax)` 结构原样保留。
 - `snappedToGrid` 对 null 矩形原样返回,spacing≤0 时不做投影。
+- `QgsPoint` 的 WKB 用 QGIS 约定:首字节 `'L'`(0x4c,小端)/`'N'`(0x4e,大端),
+  其后 4 字节为 QGIS 类型码(Point=1、PointZ=1001、PointM=2001、PointZM=3001、
+  Point25D=0x80000001),再后为坐标 double;`asWkb`/`fromWkb` 跨端交换。
+  `fromWkb` 对短缓冲/非点类型/截断坐标返回 false 并 `clear()`(C++ 抛
+  `QgsWkbException`,此处以 false 表达,已声明)。
+- `wkb_exact_bytes` 单测锁定 LE 字节布局——多余/错位一个字节 round-trip 抓不到,
+  精确字节断言才能锁定。
+- `addMValue` 只增 m(**不把 z 置 0**),`addZValue` 只增 z;`clear()` 的
+  z/m 归 0 仅当该维度存在,否则 NaN——均与 C++ 逐行核对。
+- `QgsPoint::operator==` 要求 `wkbType` 相同 **且** `fuzzyEqual(1e-8)`
+  (同值不同维度判不等)。
 
 ## 4. 语料与用例来源
 
 - `tests/qgis_suite.rs`:QGIS 3.44 源码树自带
   `tests/src/core/geometry/testqgsrectangle.cpp`(22 个测试方法)逐断言移植;
   其中 `asVariant/referenced/dataStream` 三个 Qt/CRS 测试方法明确排除。
-- `cases.jsonl`:61 条,取自上述套件的代表性数值(含 QGIS 测试
-  `regression6194` 的缩放锚点、`snappedToGrid` 的 1e-6 容差、
-  `distanceToPoint` 的 7.071068 对角距离等),由 `tests/cases_replay.rs`
-  内置迷你 JSON 解析器回放,保证语料不是死文档。
+- `cases.jsonl`:159 条(61 条 S0 基线 + 98 条 S1),取自 QGIS 3.44 自带
+  `testqgsrectangle.cpp`、`testqgspoint.cpp`、`testqgspointxy.cpp` 的代表性
+  数值(含 WKB 精确字节、WKT 舍入锚点、极坐标投影、3D 距离、维度增减、
+  大小端 fromWkb 等),由 `tests/cases_replay.rs` 内置迷你 JSON 解析器回放,
+  保证语料不是死文档。
+- `tests/qgs_point_suite.rs`:QGIS 3.44 自带 `testqgspoint.cpp`(39 个可移植
+  测试方法)+ `testqgspointxy.cpp`(12 个)逐断言移植,共 56 个 Rust 测试。
 
 ## 5. 复现
 

@@ -1,12 +1,16 @@
 //! Replays `cases.jsonl` against the port — the rust-anything `diff` step
 //! applied to this unit. Every line is a recorded case
 //! `{"op", "args", "expected"(, "tolerance")}` drawn from QGIS 3.44's own
-//! test suite (`tests/src/core/geometry/testqgsrectangle.cpp`); the replay
+//! test suite (`tests/src/core/geometry/testqgsrectangle.cpp`,
+//! `tests/src/core/geometry/testqgspoint.cpp`,
+//! `tests/src/core/geometry/testqgspointxy.cpp`); the replay
 //! must match all of them.
 //!
 //! A small JSON-subset parser is included so the crate stays std-only.
 
-use qgis_geometry_rs::{qgs_double_near_tol, QgsPointXY, QgsRectangle, QgsVector};
+use qgis_geometry_rs::{
+    qgs_double_near_tol, QgsPoint, QgsPointXY, QgsRectangle, QgsVector, WkbType,
+};
 
 #[derive(Debug, Clone)]
 enum Val {
@@ -249,6 +253,140 @@ fn vec_from(v: &Val) -> Option<QgsVector> {
     point_from(v).map(|p| QgsVector::new(p.x(), p.y()))
 }
 
+/// Maps a JSON type name to a `WkbType` code (the Point family only).
+fn wkb_type_from(v: &Val) -> Option<WkbType> {
+    let Val::Str(s) = v else {
+        return None;
+    };
+    Some(match s.as_str() {
+        "Unknown" => WkbType::UNKNOWN,
+        "Point" => WkbType::POINT,
+        "PointZ" => WkbType::POINT_Z,
+        "PointM" => WkbType::POINT_M,
+        "PointZM" => WkbType::POINT_ZM,
+        "Point25D" => WkbType::POINT_25D,
+        "Polygon" => WkbType::POLYGON,
+        _ => return None,
+    })
+}
+
+/// A `QgsPoint` case argument: `[x, y, z, m, type]`. `z`/`m` accept numbers,
+/// `"nan"`, or `null` (NaN); `type` is a name or `null` (auto-inferred).
+fn point_from4(v: &Val) -> Option<QgsPoint> {
+    let Val::Arr(items) = v else {
+        return None;
+    };
+    if items.len() != 5 {
+        return None;
+    }
+    let x = coord(&items[0])?;
+    let y = coord(&items[1])?;
+    let z = match &items[2] {
+        Val::Null => f64::NAN,
+        _ => coord(&items[2])?,
+    };
+    let m = match &items[3] {
+        Val::Null => f64::NAN,
+        _ => coord(&items[3])?,
+    };
+    let t = match &items[4] {
+        Val::Null => WkbType::UNKNOWN,
+        _ => wkb_type_from(&items[4])?,
+    };
+    Some(QgsPoint::coords(x, y, z, m, t))
+}
+
+/// Compares a `QgsPoint` against a 5-element expected `[x, y, z, m, type]`.
+fn check_point_at(actual: QgsPoint, e: &[Val], tol: f64) -> Result<String, String> {
+    if e.len() != 5 {
+        return Err("expected a 5-element point array".to_string());
+    }
+    let coords = [actual.x(), actual.y(), actual.z(), actual.m()];
+    for i in 0..4 {
+        let ev = match &e[i] {
+            Val::Null => f64::NAN,
+            _ => coord(&e[i]).unwrap(),
+        };
+        if ev.is_nan() {
+            if !coords[i].is_nan() {
+                return Err(format!("coord {i}: expected NaN, got {}", coords[i]));
+            }
+        } else if !qgs_double_near_tol(coords[i], ev, tol) {
+            return Err(format!(
+                "coord {i}: expected {ev}, got {} (tol {tol})",
+                coords[i]
+            ));
+        }
+    }
+    let et = wkb_type_from(&e[4]).unwrap();
+    if actual.wkbType() != et {
+        return Err(format!(
+            "type: expected {}, got {}",
+            et.raw(),
+            actual.wkbType().raw()
+        ));
+    }
+    Ok("ok".to_string())
+}
+
+/// Unwraps an `expected` value that must be a point array.
+fn args_expect_point(e: &Option<Val>) -> Result<&[Val], String> {
+    match e {
+        Some(Val::Arr(items)) => Ok(items),
+        _ => Err("expected a point array".to_string()),
+    }
+}
+
+/// An `ok` + point result: `[ok, x, y, z, m, type]`.
+fn check_point_result(
+    ok: bool,
+    p: QgsPoint,
+    expected: &Option<Val>,
+    tol: f64,
+) -> Result<String, String> {
+    let Val::Arr(e) = expected.as_ref().ok_or("missing expected")? else {
+        return Err("expected a [ok, x, y, z, m, type] array".to_string());
+    };
+    if e.len() != 6 {
+        return Err("expected a 6-element result array".to_string());
+    }
+    let Val::Bool(b) = &e[0] else {
+        return Err("expected bool ok".to_string());
+    };
+    if *b != ok {
+        return Err(format!("ok: expected {b}, got {ok}"));
+    }
+    check_point_at(p, &e[1..], tol)
+}
+
+/// A number whose expected value may be the string `"nan"`.
+fn check_num_or_nan(actual: f64, expected: &Option<Val>, tol: f64) -> Result<String, String> {
+    match expected.as_ref().ok_or("missing expected")? {
+        Val::Str(s) if s == "nan" => {
+            if actual.is_nan() {
+                Ok("ok".to_string())
+            } else {
+                Err(format!("expected NaN, got {actual}"))
+            }
+        }
+        _ => check_num(actual, expected, tol),
+    }
+}
+
+fn bytes_to_hex(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+fn hex_to_bytes(s: &str) -> Option<Vec<u8>> {
+    if !s.len().is_multiple_of(2) {
+        return None;
+    }
+    (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect()
+}
+
 /// Runs one recorded case; returns an error message on mismatch.
 fn run_case(case: &Val) -> Result<String, String> {
     let op = case.get("op").and_then(|v| match v {
@@ -390,17 +528,17 @@ fn run_case(case: &Val) -> Result<String, String> {
             r.invert();
             check_rect(r, &expected, tol)
         }
-        "point_distance" => {
+        "pointxy_distance" => {
             let a = point_from(&args[0]).unwrap();
             let b = point_from(&args[1]).unwrap();
             check_num(a.distanceTo(b), &expected, tol)
         }
-        "point_azimuth" => {
+        "pointxy_azimuth" => {
             let a = point_from(&args[0]).unwrap();
             let b = point_from(&args[1]).unwrap();
             check_num(a.azimuth(b), &expected, tol)
         }
-        "point_as_wkt" => {
+        "pointxy_as_wkt" => {
             let p = match &args[0] {
                 Val::Null => QgsPointXY::default(),
                 _ => point_from(&args[0]).unwrap(),
@@ -431,6 +569,209 @@ fn run_case(case: &Val) -> Result<String, String> {
             let r = rect_from(Some(&args[0])).unwrap();
             let v = vec_from(&args[1]).unwrap();
             check_rect(r.sub_vector(v), &expected, tol)
+        }
+        "point_new" => {
+            let p = point_from4(&Val::Arr(args.clone())).unwrap();
+            check_point_at(p, args_expect_point(&expected)?, tol)
+        }
+        "point_wkt_type" => {
+            let p = point_from4(&args[0]).unwrap();
+            check_str(&p.wktTypeStr(), &expected)
+        }
+        "point_as_wkt" => {
+            let p = match &args[0] {
+                Val::Null => QgsPoint::default(),
+                _ => point_from4(&args[0]).unwrap(),
+            };
+            check_str(&p.asWkt(), &expected)
+        }
+        "point_as_wkt_prec" => {
+            let p = point_from4(&args[0]).unwrap();
+            let prec = coord(&args[1]).unwrap() as i32;
+            check_str(&p.asWktPrec(prec), &expected)
+        }
+        "point_from_wkt" => {
+            let s = match &args[0] {
+                Val::Str(s) => s.clone(),
+                _ => return Err("point_from_wkt needs a string".to_string()),
+            };
+            let mut p = QgsPoint::default();
+            let ok = p.fromWkt(&s);
+            match expected.as_ref() {
+                Some(Val::Arr(_)) => {
+                    if !ok {
+                        return Err("fromWkt failed".to_string());
+                    }
+                    check_point_at(p, args_expect_point(&expected)?, tol)
+                }
+                _ => check_bool(ok, &expected),
+            }
+        }
+        "point_project" => {
+            let p = point_from4(&args[0]).unwrap();
+            let d = coord(&args[1]).unwrap();
+            let az = coord(&args[2]).unwrap();
+            let incl = coord(&args[3]).unwrap();
+            check_point_at(p.project(d, az, incl), args_expect_point(&expected)?, tol)
+        }
+        "point_distance3d" => {
+            let p = point_from4(&args[0]).unwrap();
+            let x = coord(&args[1]).unwrap();
+            let y = coord(&args[2]).unwrap();
+            let z = coord(&args[3]).unwrap();
+            check_num_or_nan(p.distance3D(x, y, z), &expected, tol)
+        }
+        "point_distance3d_squared" => {
+            let p = point_from4(&args[0]).unwrap();
+            let x = coord(&args[1]).unwrap();
+            let y = coord(&args[2]).unwrap();
+            let z = coord(&args[3]).unwrap();
+            check_num_or_nan(p.distanceSquared3D(x, y, z), &expected, tol)
+        }
+        "point_azimuth" => {
+            let a = point_from4(&args[0]).unwrap();
+            let b = point_from4(&args[1]).unwrap();
+            check_num(a.azimuth(&b), &expected, tol)
+        }
+        "point_inclination" => {
+            let a = point_from4(&args[0]).unwrap();
+            let b = point_from4(&args[1]).unwrap();
+            check_num(a.inclination(&b), &expected, tol)
+        }
+        "point_add_z" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            let z = coord(&args[1]).unwrap();
+            let ok = p.addZValue(z);
+            check_point_result(ok, p, &expected, tol)
+        }
+        "point_add_m" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            let m = coord(&args[1]).unwrap();
+            let ok = p.addMValue(m);
+            check_point_result(ok, p, &expected, tol)
+        }
+        "point_drop_z" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            let ok = p.dropZValue();
+            check_point_result(ok, p, &expected, tol)
+        }
+        "point_drop_m" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            let ok = p.dropMValue();
+            check_point_result(ok, p, &expected, tol)
+        }
+        "point_convert_to" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            let t = wkb_type_from(&args[1]).unwrap();
+            let ok = p.convertTo(t);
+            check_point_result(ok, p, &expected, tol)
+        }
+        "point_clear" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            p.clear();
+            check_point_at(p, args_expect_point(&expected)?, tol)
+        }
+        "point_swap_xy" => {
+            let mut p = point_from4(&args[0]).unwrap();
+            p.swapXy();
+            check_point_at(p, args_expect_point(&expected)?, tol)
+        }
+        "point_is_empty" => {
+            let p = point_from4(&args[0]).unwrap();
+            check_bool(p.isEmpty(), &expected)
+        }
+        "point_bounding_box" => {
+            let p = point_from4(&args[0]).unwrap();
+            check_rect(p.boundingBox(), &expected, tol)
+        }
+        "point_bounding_box_3d" => {
+            let p = point_from4(&args[0]).unwrap();
+            let b = p.boundingBox3D();
+            let e = match expected.as_ref().ok_or("missing expected")? {
+                Val::Arr(e) => e,
+                _ => return Err("expected a 6-element array".to_string()),
+            };
+            if e.len() != 6 {
+                return Err("expected a 6-element array".to_string());
+            }
+            let actual = [
+                b.xMinimum(),
+                b.yMinimum(),
+                b.zMinimum(),
+                b.xMaximum(),
+                b.yMaximum(),
+                b.zMaximum(),
+            ];
+            for (i, (a, ev)) in actual.iter().zip(e.iter()).enumerate() {
+                let ev = match ev {
+                    Val::Null => f64::NAN,
+                    _ => coord(ev).unwrap(),
+                };
+                if ev.is_nan() {
+                    if !a.is_nan() {
+                        return Err(format!("box3d[{i}]: expected NaN, got {a}"));
+                    }
+                } else if !qgs_double_near_tol(*a, ev, tol) {
+                    return Err(format!("box3d[{i}]: expected {ev}, got {a} (tol {tol})"));
+                }
+            }
+            Ok("ok".to_string())
+        }
+        "point_as_wkb" => {
+            let p = point_from4(&args[0]).unwrap();
+            check_str(&bytes_to_hex(&p.asWkb()), &expected)
+        }
+        "point_from_wkb" => {
+            let bytes = if args.is_empty() {
+                Vec::new()
+            } else {
+                let s = match &args[0] {
+                    Val::Str(s) => s.clone(),
+                    _ => return Err("point_from_wkb needs a string".to_string()),
+                };
+                hex_to_bytes(&s).ok_or("bad hex in point_from_wkb")?
+            };
+            let mut p = QgsPoint::default();
+            let ok = p.fromWkb(&bytes);
+            match expected.as_ref() {
+                Some(Val::Arr(_)) => {
+                    if !ok {
+                        return Err("fromWkb failed".to_string());
+                    }
+                    check_point_at(p, args_expect_point(&expected)?, tol)
+                }
+                _ => check_bool(ok, &expected),
+            }
+        }
+        "point_compare" => {
+            let a = point_from4(&args[0]).unwrap();
+            let b = point_from4(&args[1]).unwrap();
+            let eps = coord(&args[2]).unwrap();
+            check_bool(a.fuzzyEqual(&b, eps), &expected)
+        }
+        "pointxy_project" => {
+            let p = point_from(&args[0]).unwrap();
+            let d = coord(&args[1]).unwrap();
+            let az = coord(&args[2]).unwrap();
+            check_pair([p.project(d, az).x(), p.project(d, az).y()], &expected, tol)
+        }
+        "pointxy_compare" => {
+            let a = point_from(&args[0]).unwrap();
+            let b = point_from(&args[1]).unwrap();
+            let eps = coord(&args[2]).unwrap();
+            check_bool(a.compare(b, eps), &expected)
+        }
+        "pointxy_string" => {
+            let p = point_from(&args[0]).unwrap();
+            let prec = coord(&args[1]).unwrap() as i32;
+            check_str(&p.toString(prec), &expected)
+        }
+        "pointxy_is_empty" => {
+            let p = match &args[0] {
+                Val::Null => QgsPointXY::default(),
+                _ => point_from(&args[0]).unwrap(),
+            };
+            check_bool(p.isEmpty(), &expected)
         }
         other => Err(format!("unknown op {other}")),
     }
@@ -571,5 +912,5 @@ fn replay_cases() {
             Err(e) => panic!("line {}: {}", n + 1, e),
         }
     }
-    assert!(total >= 30, "corpus unexpectedly small: {total} cases");
+    assert!(total >= 100, "corpus unexpectedly small: {total} cases");
 }

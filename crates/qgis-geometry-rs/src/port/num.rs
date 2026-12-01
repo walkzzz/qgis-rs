@@ -86,6 +86,47 @@ pub fn qgs_double_to_string(a: f64, precision: i32) -> String {
     s
 }
 
+/// `QgsGeometryUtilsBase::fuzzyEqual(epsilon, args...)` — the variadic
+/// template (QGIS 3.36+): pairwise NaN-aware comparison, first half of
+/// `values` against the second half (pattern `x1, y1, z1, m1, x2, y2, z2, m2`).
+pub fn fuzzy_equal_n(epsilon: f64, values: &[f64]) -> bool {
+    let half = values.len() / 2;
+    (0..half).all(|i| qgs_number_near(values[i], values[i + half], epsilon))
+}
+
+/// `QgsGeometryUtilsBase::fuzzyDistanceEqual(epsilon, args...)` — true if
+/// the sum of squared component differences is below `epsilon * epsilon`.
+pub fn fuzzy_distance_equal_n(epsilon: f64, values: &[f64]) -> bool {
+    let half = values.len() / 2;
+    let mut sum = 0.0;
+    for i in 0..half {
+        let diff = values[i] - values[i + half];
+        sum += diff * diff;
+    }
+    sum < epsilon * epsilon
+}
+
+/// `QgsGeometryUtilsBase::sqrDistance3D`.
+pub fn sqr_distance_3d(x1: f64, y1: f64, z1: f64, x2: f64, y2: f64, z2: f64) -> f64 {
+    let dx = x1 - x2;
+    let dy = y1 - y2;
+    let dz = z1 - z2;
+    dx * dx + dy * dy + dz * dz
+}
+
+/// `QgsGeometryUtilsBase::distance3D`.
+pub fn distance_3d(x1: f64, y1: f64, z1: f64, x2: f64, y2: f64, z2: f64) -> f64 {
+    sqr_distance_3d(x1, y1, z1, x2, y2, z2).sqrt()
+}
+
+/// `QgsGeometryUtilsBase::azimuth` — clockwise in degrees, starting from
+/// north.
+pub fn azimuth(x1: f64, y1: f64, x2: f64, y2: f64) -> f64 {
+    let dx = x2 - x1;
+    let dy = y2 - y1;
+    dx.atan2(dy) * 180.0 / std::f64::consts::PI
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

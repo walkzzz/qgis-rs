@@ -90,6 +90,35 @@ impl QgsVector {
             qgs_double_to_string(self.y, precision)
         )
     }
+
+    /// `length()` — `sqrt(x^2 + y^2)`.
+    pub fn length(&self) -> f64 {
+        (self.x * self.x + self.y * self.y).sqrt()
+    }
+
+    /// `lengthSquared()`.
+    pub fn lengthSquared(&self) -> f64 {
+        self.x * self.x + self.y * self.y
+    }
+
+    /// `rotateBy(rot)` — via polar coordinates (qgsvector.cpp):
+    /// `angle = atan2(y, x) + rot`, then `(len * cos, len * sin)`.
+    pub fn rotateBy(&self, rot: f64) -> Self {
+        let angle = self.y.atan2(self.x) + rot;
+        let len = self.length();
+        Self::new(len * angle.cos(), len * angle.sin())
+    }
+
+    /// `normalized()` — the unit vector. C++ throws `QgsException` for a
+    /// zero-length vector; the port panics with the same message (Rust
+    /// counterpart of the C++ exception).
+    pub fn normalized(&self) -> Self {
+        let len = self.length();
+        if len == 0.0 {
+            panic!("normalized vector of null vector undefined");
+        }
+        self.div_scalar(len)
+    }
 }
 
 impl PartialEq for QgsVector {
@@ -120,6 +149,46 @@ impl std::ops::Sub for QgsVector {
     type Output = Self;
     fn sub(self, other: Self) -> Self {
         Self::new(self.x - other.x, self.y - other.y)
+    }
+}
+
+/// C++ `operator*(double)` — scale by a scalar.
+impl std::ops::Mul<f64> for QgsVector {
+    type Output = Self;
+    fn mul(self, scalar: f64) -> Self {
+        self.mul_scalar(scalar)
+    }
+}
+
+/// C++ `operator/(double)`.
+impl std::ops::Div<f64> for QgsVector {
+    type Output = Self;
+    fn div(self, scalar: f64) -> Self {
+        self.div_scalar(scalar)
+    }
+}
+
+/// C++ `operator*(QgsVector)` — dot product.
+impl std::ops::Mul<QgsVector> for QgsVector {
+    type Output = f64;
+    fn mul(self, other: QgsVector) -> f64 {
+        self.dot(other)
+    }
+}
+
+/// C++ `operator+=(QgsVector)`.
+impl std::ops::AddAssign for QgsVector {
+    fn add_assign(&mut self, other: Self) {
+        self.x += other.x;
+        self.y += other.y;
+    }
+}
+
+/// C++ `operator-=(QgsVector)`.
+impl std::ops::SubAssign for QgsVector {
+    fn sub_assign(&mut self, other: Self) {
+        self.x -= other.x;
+        self.y -= other.y;
     }
 }
 

@@ -4,6 +4,8 @@
 //! (`Q_PROPERTY`, `QVariant`, `Q_GADGET`) are dropped; the computation and
 //! its exact comparison semantics are kept.
 
+use std::ops::{Add, AddAssign, Div, DivAssign, Mul, MulAssign, Sub, SubAssign};
+
 use super::num::{distance_2d, fuzzy_equal, qgs_double_to_string, sqr_distance_2d};
 use super::vector::QgsVector;
 
@@ -24,6 +26,18 @@ impl Default for QgsPointXY {
             x: 0.0,
             y: 0.0,
             is_empty: true,
+        }
+    }
+}
+
+impl QgsPointXY {
+    /// `QgsPointXY(const QgsPoint&)` (qgspointxy.cpp:36) — an empty point
+    /// becomes (0, 0) marked empty, otherwise the x/y pass through.
+    pub fn from_qgs_point(p: &super::qgspoint::QgsPoint) -> Self {
+        if p.isEmpty() {
+            Self::default()
+        } else {
+            Self::new(p.x(), p.y())
         }
     }
 }
@@ -199,6 +213,16 @@ impl QgsPointXY {
             )
         }
     }
+
+    /// `project(distance, bearing)` (qgspointxy.cpp) — Cartesian
+    /// projection by `distance` at `bearing` degrees clockwise from north;
+    /// never gains a z dimension.
+    pub fn project(&self, distance: f64, bearing: f64) -> Self {
+        let rads = bearing * std::f64::consts::PI / 180.0;
+        let dx = distance * rads.sin();
+        let dy = distance * rads.cos();
+        Self::new(self.x + dx, self.y + dy)
+    }
 }
 
 impl PartialEq for QgsPointXY {
@@ -212,6 +236,74 @@ impl PartialEq for QgsPointXY {
             return false;
         }
         fuzzy_equal(1e-8, self.x, self.y, other.x, other.y)
+    }
+}
+
+/// C++ `operator+(QgsVector)`.
+impl Add<QgsVector> for QgsPointXY {
+    type Output = Self;
+    fn add(self, v: QgsVector) -> Self {
+        self.add_vector(v)
+    }
+}
+
+/// C++ `operator-(QgsVector)`.
+impl Sub<QgsVector> for QgsPointXY {
+    type Output = Self;
+    fn sub(self, v: QgsVector) -> Self {
+        self.sub_vector(v)
+    }
+}
+
+/// C++ `operator-(QgsPointXY)` → `QgsVector`.
+impl Sub<QgsPointXY> for QgsPointXY {
+    type Output = QgsVector;
+    fn sub(self, p: QgsPointXY) -> QgsVector {
+        self.point_diff(p)
+    }
+}
+
+/// C++ `operator+=(QgsVector)`.
+impl AddAssign<QgsVector> for QgsPointXY {
+    fn add_assign(&mut self, v: QgsVector) {
+        self.add_assign_vector(v)
+    }
+}
+
+/// C++ `operator-=(QgsVector)`.
+impl SubAssign<QgsVector> for QgsPointXY {
+    fn sub_assign(&mut self, v: QgsVector) {
+        self.sub_assign_vector(v)
+    }
+}
+
+/// C++ `operator*(double)`.
+impl Mul<f64> for QgsPointXY {
+    type Output = Self;
+    fn mul(self, scalar: f64) -> Self {
+        self.mul_scalar(scalar)
+    }
+}
+
+/// C++ `operator/(double)`.
+impl Div<f64> for QgsPointXY {
+    type Output = Self;
+    fn div(self, scalar: f64) -> Self {
+        self.div_scalar(scalar)
+    }
+}
+
+/// C++ `operator*=(double)`.
+impl MulAssign<f64> for QgsPointXY {
+    fn mul_assign(&mut self, scalar: f64) {
+        self.mul_assign_scalar(scalar)
+    }
+}
+
+/// C++ `operator/=(double)`.
+impl DivAssign<f64> for QgsPointXY {
+    fn div_assign(&mut self, scalar: f64) {
+        self.div_assign_scalar(scalar)
     }
 }
 

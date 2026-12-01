@@ -22,7 +22,11 @@
 
 mod port;
 
+pub use port::box3d::QgsBox3D;
 pub use port::num::*;
 pub use port::point::QgsPointXY;
+pub use port::qgspoint::QgsPoint;
 pub use port::rectangle::QgsRectangle;
 pub use port::vector::QgsVector;
+pub use port::vertex_id::QgsVertexId;
+pub use port::wkbtype::WkbType;

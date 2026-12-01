@@ -1,11 +1,11 @@
 {
   "schema": "rust-anything/bridge@1",
   "root": "QGIS-release-3_44 (tag final-3_44_0, https://github.com/qgis/QGIS)",
-  "unit": "src/core/qgspointxy.h + src/core/qgspointxy.cpp, src/core/qgsvector.h, src/core/geometry/qgsrectangle.h + src/core/geometry/qgsrectangle.cpp, src/core/qgis.h (qgsNumberNear/qgsDoubleNear/qgsDoubleToString), src/core/geometry/qgsgeometryutils_base.h (fuzzyEqual/sqrDistance2D/distance2D)",
+  "unit": "src/core/qgspointxy.h + src/core/qgspointxy.cpp, src/core/qgsvector.h, src/core/geometry/qgsrectangle.h + src/core/geometry/qgsrectangle.cpp, src/core/qgis.h (qgsNumberNear/qgsDoubleNear/qgsDoubleToString), src/core/geometry/qgsgeometryutils_base.h (fuzzyEqual/sqrDistance2D/distance2D), src/core/geometry/qgspoint.h + src/core/geometry/qgspoint.cpp, src/core/geometry/qgswkbtypes.h + src/core/geometry/qgswkbtypes.cpp, src/core/geometry/qgsbox3d.h + src/core/geometry/qgsbox3d.cpp, src/core/geometry/qgsvertexid.h, src/core/geometry/qgswkbptr.h (readHeader 语义)",
   "language": "c++",
   "kind": "native-rust",
   "crate_name": "qgis-geometry-rs",
-  "kind_note": "QGIS is C++, and rust-anything has no C++ language plugin yet. This unit is pure IEEE-754 double math with no C++ runtime state, so it was ported directly as native Rust rather than behind an FFI bridge. The recorded behavior comes from QGIS's own test suite (tests/src/core/geometry/testqgsrectangle.cpp), ported 1:1, plus the corpus below.",
+  "kind_note": "QGIS is C++, and rust-anything has no C++ language plugin yet. This unit is pure IEEE-754 double math with no C++ runtime state, so it was ported directly as native Rust rather than behind an FFI bridge. The recorded behavior comes from QGIS's own test suites (tests/src/core/geometry/testqgsrectangle.cpp, testqgspoint.cpp, testqgspointxy.cpp), ported 1:1, plus the corpus below.",
   "exports": {
     "qgis-geometry-rs::num": [
       "qgs_number_near(a, b, epsilon)",
@@ -16,20 +16,65 @@
       "distance_2d(x1, y1, x2, y2)",
       "qgs_double_to_string(a, precision)"
     ],
+    "QgsPoint": [
+      "new() (全 NaN → Point 空态)", "xy(x, y)", "xyz(x, y, z)",
+      "coords(x, y, z, m, wkb_type) (wkb_type=UNKNOWN 时按 z/m 推断)",
+      "with_type(wkb_type, x, y, z, m)", "from_point_xy(p)",
+      "x()", "y()", "z()", "m()", "setX(x)", "setY(y)", "setZ(z)", "setM(m)",
+      "rx()/ry()/rz()/rm() -> &mut f64",
+      "wkbType()", "is3D()", "isMeasure()", "isEmpty()", "wktTypeStr()", "clear()",
+      "fuzzyEqual(p, eps)", "fuzzyDistanceEqual(p, eps)",
+      "PartialEq::eq (wkbType 相同且 fuzzyEqual 1e-8)", "Default",
+      "distance(x, y)", "distanceTo(p)", "distanceSquared(x, y)", "distanceSquaredTo(p)",
+      "distance3D(x, y, z)", "distance3DTo(p)", "distanceSquared3D(x, y, z)", "distanceSquared3DTo(p)",
+      "azimuth(p)", "inclination(p)", "project(distance, azimuth_deg, inclination)",
+      "addZValue(z) -> bool", "addMValue(m) -> bool", "dropZValue() -> bool", "dropMValue() -> bool",
+      "swapXy()", "convertTo(wkb_type) -> bool",
+      "transform_vertices(f: Fn(QgsPoint) -> QgsPoint)",
+      "transform_scale(sx, sy, z_translate, z_scale, m_translate, m_scale)",
+      "point_diff(p) -> QgsVector",
+      "std::ops: Sub<QgsPoint> -> QgsVector, Add/Sub/AddAssign/SubAssign<QgsVector>",
+      "vertexCount()=1", "ringCount()/partCount()", "vertexAt(id)",
+      "nextVertex(id, out) -> bool", "moveVertex(id, p) -> bool (无视 vertex id)",
+      "closestSegment(...) -> -1 且 leftOf=0",
+      "snappedToGrid(...)", "createEmptyWithSameType()", "geometryType()", "dimension()",
+      "boundingBox() -> QgsRectangle", "boundingBox3D() -> QgsBox3D",
+      "boundingBoxIntersects(r)", "boundingBoxIntersects_3d(box)",
+      "asWkt()", "asWktPrec(precision)", "fromWkt(wkt) -> bool",
+      "wkbSize()", "asWkb() -> Vec<u8> (QGIS 'L'/'N' 约定)", "fromWkb(wkb) -> bool"
+    ],
+    "WkbType": [
+      "WkbType(pub u32)",
+      "常量: UNKNOWN/POINT/LINESTRING/POLYGON/MULTIPOINT/MULTILINESTRING/MULTIPOLYGON/GEOMETRYCOLLECTION/POINT_Z/POINT_M/POINT_ZM/POINT_25D",
+      "raw()", "flat_type()", "has_z()", "has_m()", "add_z()", "add_m()",
+      "drop_z()", "drop_m()", "zm_type(t, has_z, has_m)", "parse_type(name)"
+    ],
+    "QgsVertexId": [
+      "new(part, ring, vertex)", "part/ring/vertex 字段", "Default"
+    ],
+    "QgsBox3D": [
+      "new(xmin, ymin, zmin, xmax, ymax, zmax) (自动归一化)", "with_normalize(...)", "normalize()",
+      "xMinimum()/yMinimum()/zMinimum()/xMaximum()/yMaximum()/zMaximum()",
+      "is2d()", "contains(x, y, z)", "isNull()", "toRectangle()", "PartialEq::eq"
+    ],
     "QgsPointXY": [
-      "new(x, y)", "set(x, y)", "setX(x)", "setY(y)", "x()", "y()", "isEmpty()",
+      "new(x, y)", "from_qgs_point(p) (empty → (0,0)+empty)",
+      "set(x, y)", "setX(x)", "setY(y)", "x()", "y()", "isEmpty()",
       "sqrDist(x, y)", "sqrDistTo(p)", "distance(x, y)", "distanceTo(p)",
       "compare(p, epsilon)", "azimuth(p)", "multiply(scalar)",
+      "project(distance, bearing)",
       "point_diff(p) -> QgsVector", "add_vector(v)", "sub_vector(v)",
       "add_assign_vector(v)", "sub_assign_vector(v)",
       "mul_scalar(s)", "div_scalar(s)", "mul_assign_scalar(s)", "div_assign_scalar(s)",
+      "std::ops: Add/Sub<QgsVector>, AddAssign/SubAssign<QgsVector>, Mul/Div/f64, MulAssign/DivAssign<f64>",
       "toString(precision)", "asWkt()", "PartialEq::eq"
     ],
     "QgsVector": [
       "new(x, y)", "x()", "y()", "mul_scalar(s)", "div_scalar(s)", "dot(v)",
       "Add/AddAssign/Sub/SubAssign/Neg (std::ops, mapping the C++ operators)",
       "add_assign(v)", "sub_assign(v)", "perpVector()", "angle()", "angle_to(v)",
-      "crossProduct(v)", "toString(precision)", "PartialEq::eq"
+      "crossProduct(v)", "length()", "lengthSquared()", "rotateBy(rot)", "normalized()",
+      "toString(precision)", "PartialEq::eq"
     ],
     "QgsRectangle": [
       "new(xmin, ymin, xmax, ymax)", "new_unchecked(...)",
@@ -49,12 +94,16 @@
       "PartialEq::eq"
     ]
   },
-  "cases": "cases.jsonl — 61 recorded cases, all replayed green by tests/cases_replay.rs",
+  "cases": "cases.jsonl — 159 recorded cases (61 S0 + 98 S1), all replayed green by tests/cases_replay.rs",
   "gate": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test && replay(cases.jsonl) all matching",
   "out_of_scope": [
     "QgsRectangle::toRectF / asVariant / referenced / dataStream — Qt/QVariant/QDataStream surface",
     "QgsReferencedRectangle — CRS-dependent",
     "QgsRectangle::fromWkt beyond the axis-aligned rectangle subset — the C++ original delegates parsing+validity to GEOS",
-    "QgsGeometry / QgsAbstractGeometry — GEOS-backed, a different unit"
+    "QgsGeometry / QgsAbstractGeometry — GEOS-backed, a different unit",
+    "QgsPoint::vertexIterator / coordinateSequence — 点恒为单顶点,无行为价值",
+    "QgsPoint::transformWithClass / crsTransform — CRS/PROJ-dependent",
+    "QgsPoint::toQPointF / exportGeometry / asVariant — Qt/QVariant surface",
+    "QgsPointXY::toQPointF / exportImport — Qt surface (exportImport 属 QgsReferencedPointXY)"
   ]
 }
